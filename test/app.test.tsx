@@ -101,7 +101,7 @@ describe('app', () => {
 
   it('remembers the language', () => {
     const first = render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'EE' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Language' }), { target: { value: 'EE' } });
     first.unmount();
     render(<App />);
     expect(screen.getByLabelText('Ostuhind')).toBeTruthy();
