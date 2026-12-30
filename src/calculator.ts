@@ -21,8 +21,26 @@ export function grossYield(price: number, monthlyRent: number): number | null {
   return price > 0 ? (monthlyRent * 12 / price) * 100 : null;
 }
 
+/** The price at which a monthly rent gives the wanted yield, unrounded. Null without a yield above zero. */
+export function priceForYield(monthlyRent: number, yieldPercent: number): number | null {
+  return yieldPercent > 0 ? (monthlyRent * 12 * 100) / yieldPercent : null;
+}
+
+/** Reads a percentage of zero or more. Unlike amounts, it never has thousands groups. */
+export function parsePercent(input: string): Amount {
+  const text = input.trim().replace(/\s*%$/, '');
+  if (!text && !input.trim()) return { state: 'empty' };
+  return /^\d+([.,]\d{0,2})?$/.test(text) ? { state: 'valid', value: Number(text.replace(',', '.')) } : { state: 'invalid' };
+}
+
 export function formatPercent(value: number, language: Language): string {
-  return `${new Intl.NumberFormat(LOCALES[language], { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)}%`;
+  return new Intl.NumberFormat(LOCALES[language], { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }).format(value);
+}
+
+/** Editable amount text, rounded to cents. Whole euros have no decimals. */
+export function formatAmount(value: number, language: Language): string {
+  const text = value.toFixed(2).replace(/\.00$/, '');
+  return tidyAmount(language === 'EN' ? text : text.replace('.', ','));
 }
 
 /** Groups thousands with spaces. Text that is not a valid amount stays as typed. */

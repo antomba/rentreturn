@@ -1,10 +1,11 @@
 # Rentreturn
 
-A rental yield calculator in English, Estonian and Russian. Enter a purchase price and a monthly rent; it shows the annual rental yield:
+A rental yield calculator in English, Estonian and Russian. It works both ways:
 
-> monthly rent × 12 / purchase price × 100
+- Enter a price and a monthly rent to get the annual yield: monthly rent × 12 / price × 100.
+- Enter a monthly rent and the yield you want to get the price: monthly rent × 12 / yield × 100.
 
-The result is before costs and vacancy. It is calculated unrounded and shown with two decimals. The app works offline after the first load, follows the device's light or dark theme, and stores only the chosen language.
+Whichever of price and yield you typed last stays fixed; the other is marked as calculated. The yield is before costs and vacancy. Results are calculated unrounded and shown with at most two decimals. The app works offline after the first load, follows the device's light or dark theme, and stores only the chosen language.
 
 Amounts accept a comma or period as the decimal separator, and spaces between thousands. `200,000` is read as two hundred thousand; `1.500` is rejected as unclear.
 

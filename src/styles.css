@@ -4,20 +4,20 @@
   color-scheme: light dark;
   --canvas: #f4f5f0; --surface: #ffffff; --panel: #edf1e7;
   --ink: #273b32; --muted: #5f6b60; --line: #dde1d7; --panel-line: #d3dccb;
-  --accent: #7b9166; --focus: #6f9147; --negative: #a3402f;
+  --accent: #7b9166; --accent-ink: #566b43; --focus: #6f9147; --negative: #a3402f;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --canvas: #121a16; --surface: #1b2620; --panel: #202e26;
     --ink: #e6ebe1; --muted: #a3b0a2; --line: #2f3d34; --panel-line: #35463b;
-    --accent: #a9c48d; --focus: #a9c48d; --negative: #ec8f7c;
+    --accent: #a9c48d; --accent-ink: #a9c48d; --focus: #a9c48d; --negative: #ec8f7c;
   }
 }
 @theme inline {
   --font-sans: Arial, "Helvetica Neue", sans-serif;
   --color-surface: var(--surface); --color-panel: var(--panel);
   --color-ink: var(--ink); --color-muted: var(--muted); --color-line: var(--line); --color-panel-line: var(--panel-line);
-  --color-accent: var(--accent); --color-negative: var(--negative);
+  --color-accent: var(--accent); --color-accent-ink: var(--accent-ink); --color-negative: var(--negative);
 }
 @layer base {
   html { background: var(--canvas); color: var(--ink); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
