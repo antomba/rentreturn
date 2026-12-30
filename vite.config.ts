@@ -10,13 +10,13 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      // An update waits until the user accepts it, so the app never changes mid-calculation.
-      registerType: 'prompt',
+      registerType: 'autoUpdate',
+      injectRegister: 'script-defer',
       manifest: {
         id: './',
         name: 'Rentreturn',
         short_name: 'Rentreturn',
-        description: 'Rental property return calculator',
+        description: 'Rental yield calculator',
         lang: 'en',
         start_url: './',
         scope: './',
@@ -39,7 +39,6 @@ export default defineConfig({
   ],
   test: {
     environment: 'jsdom',
-    include: ['test/**/*.test.{ts,tsx}'],
-    setupFiles: ['test/setup.ts']
+    include: ['test/**/*.test.tsx']
   }
 });

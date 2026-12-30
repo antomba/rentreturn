@@ -1,128 +1,72 @@
-import { render, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
 import { App } from '../src/App';
-import { AppProvider } from '../src/hooks/useApp';
-import { serialiseBackup } from '../src/services/backup';
-import { loadProperties, saveProperties } from '../src/services/storage';
-import { financed, property } from './helpers';
+import { formatPercent, grossYield, parseAmount, tidyAmount } from '../src/calculator';
 
-vi.mock('virtual:pwa-register/react', () => ({ useRegisterSW: () => ({ needRefresh: [false], updateServiceWorker: async () => {} }) }));
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
 
-const open = () => render(<AppProvider><App /></AppProvider>);
-const grossYield = () => screen.getByTestId('gross-yield').textContent;
+describe('calculation', () => {
+  it('divides annual rent by price without rounding', () => {
+    expect(grossYield(150000, 750)).toBeCloseTo(6, 12);
+    expect(grossYield(189000, 850)).toBeCloseTo(10200 / 1890, 12);
+    expect(grossYield(100000, 0)).toBe(0);
+    expect(grossYield(0, 500)).toBeNull();
+  });
+  it('shows two decimals in the format of the language', () => {
+    expect(formatPercent(5.39682, 'EN')).toBe('5.40%');
+    expect(formatPercent(5.39682, 'EE')).toBe('5,40%');
+  });
+});
 
-describe('calculator', () => {
-  it('shows the gross yield as soon as price and rent are entered', async () => {
-    const user = userEvent.setup();
-    open();
-    expect(grossYield()).toBe('—');
-    expect(screen.getByText(/To see the yield, enter: Purchase price; Monthly rent/)).toBeTruthy();
-    await user.type(screen.getByLabelText(/^Purchase price/), '200 000');
-    await user.type(screen.getByLabelText(/^Monthly rent/), '1000');
-    expect(grossYield()).toBe('6.00%');
-    await user.type(screen.getByLabelText(/^Monthly rent/), '0');
-    expect(grossYield()).toBe('60.00%');
+describe('amounts', () => {
+  it.each([['200000', 200000], ['200 000,50', 200000.5], ['200\u00a0000.5', 200000.5], ['200,000', 200000], ['1,200,000.50', 1200000.5], ['€850', 850], ['12.', 12], ['0', 0]])(
+    'reads %s', (text, value) => {
+      expect(parseAmount(text)).toEqual({ state: 'valid', value });
+      expect(parseAmount(tidyAmount(text))).toEqual({ state: 'valid', value });
+    });
+  it.each(['-5', '1.500', '12 34', '1e5', 'abc', '€', '1,2,3'])('rejects %s', text => {
+    expect(parseAmount(text).state).toBe('invalid');
+    expect(tidyAmount(text)).toBe(text);
+  });
+  it('groups thousands', () => expect(tidyAmount('1234567,5')).toBe('1 234 567,5'));
+});
+
+describe('app', () => {
+  const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const result = () => screen.getByRole('status').textContent;
+
+  it('shows the yield once both amounts are entered, and resets', () => {
+    render(<App />);
+    expect(result()).toBe('—');
+    type('Purchase price', '200000');
+    expect(result()).toBe('—');
+    type('Monthly rent', '1000');
+    expect(result()).toBe('6.00%');
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    expect(result()).toBe('—');
+    expect(screen.getByLabelText<HTMLInputElement>('Monthly rent').value).toBe('');
+    expect(document.activeElement).toBe(screen.getByLabelText('Purchase price'));
   });
 
-  it('explains a negative price instead of using it', async () => {
-    const user = userEvent.setup();
-    open();
-    await user.type(screen.getByLabelText(/^Monthly rent/), '1000');
-    await user.type(screen.getByLabelText(/^Purchase price/), '-200000');
-    expect(screen.getByText('Enter zero or a positive number.')).toBeTruthy();
-    expect(grossYield()).toBe('—');
+  it('explains amounts it cannot use', () => {
+    render(<App />);
+    type('Monthly rent', '1000');
+    type('Purchase price', '-200000');
+    expect(screen.getByText(/Enter a positive number/)).toBeTruthy();
+    type('Purchase price', '0');
+    expect(screen.getByText('Enter a price above zero.')).toBeTruthy();
+    expect(result()).toBe('—');
   });
 
-  it('saves, edits and keeps properties and unsaved input after a reload', async () => {
-    const user = userEvent.setup();
-    const first = open();
-    await user.type(screen.getByLabelText(/^Purchase price/), '100000');
-    await user.type(screen.getByLabelText(/^Monthly rent/), '500');
-    await user.click(screen.getByRole('button', { name: 'Save property' }));
-    expect(screen.getByText('Enter a name to save this property.')).toBeTruthy();
-    expect(loadProperties().properties).toHaveLength(0);
-    await user.type(screen.getByLabelText('Property name'), 'Flat');
-    await user.click(screen.getByRole('button', { name: 'Save property' }));
-    expect(loadProperties().properties).toMatchObject([{ name: 'Flat', values: { purchasePrice: 100000, monthlyRent: 500 } }]);
-    await user.type(screen.getByLabelText(/^Monthly rent/), '0');
+  it('remembers the language', () => {
+    const first = render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'EE' }));
     first.unmount();
-
-    open();
-    expect(grossYield()).toBe('60.00%');
-    expect(screen.getByText(/Unsaved changes/)).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Save changes' }));
-    expect(loadProperties().properties).toMatchObject([{ name: 'Flat', values: { monthlyRent: 5000 } }]);
-  });
-
-  it('asks before discarding unsaved input', async () => {
-    const user = userEvent.setup();
-    open();
-    await user.type(screen.getByLabelText(/^Purchase price/), '100000');
-    await user.click(screen.getByRole('button', { name: 'Start new' }));
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
-    expect(screen.getByLabelText<HTMLInputElement>(/^Purchase price/).value).toBe('100 000');
-    await user.click(screen.getByRole('button', { name: 'Start new' }));
-    await user.click(screen.getByRole('button', { name: 'Discard' }));
-    expect(screen.getByLabelText<HTMLInputElement>(/^Purchase price/).value).toBe('');
-  });
-});
-
-describe('portfolio and comparison', () => {
-  it('duplicates and deletes', async () => {
-    const user = userEvent.setup();
-    saveProperties([property('a', financed)]);
-    open();
-    await user.click(screen.getByRole('button', { name: 'Duplicate' }));
-    expect(loadProperties().properties.map(item => item.name)).toEqual(['Property a', 'Property a (copy)']);
-    await user.click(screen.getByRole('button', { name: 'Delete: Property a (copy)' }));
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
-    expect(loadProperties().properties.map(item => item.id)).toEqual(['a']);
-  });
-
-  it('opens a saved property in the form above', async () => {
-    const user = userEvent.setup();
-    saveProperties([property('a', { purchasePrice: 100000, monthlyRent: 500 })]);
-    open();
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
-    expect(grossYield()).toBe('6.00%');
-    expect(document.activeElement?.tagName).toBe('H1');
-  });
-
-  it('highlights the best property per metric', async () => {
-    saveProperties([property('a', { purchasePrice: 100000, monthlyRent: 500 }), property('b', { purchasePrice: 200000, monthlyRent: 1500 })]);
-    open();
-    const best = (name: string) => within(screen.getByRole('row', { name: new RegExp(`^${name}`) })).getAllByRole('cell').map(cell => cell.hasAttribute('data-best'));
-    expect(best('Purchase price')).toEqual([true, false]);
-    expect(best('Gross rental yield')).toEqual([false, true]);
-  });
-});
-
-describe('settings', () => {
-  it('imports by merging and leaves data alone when the file is bad', async () => {
-    const user = userEvent.setup();
-    saveProperties([property('a')]);
-    open();
-    await user.click(screen.getByRole('button', { name: 'Settings' }));
-    const input = screen.getByLabelText<HTMLInputElement>('Import JSON', { selector: 'input' });
-    await user.upload(input, new File(['broken'], 'x.json', { type: 'application/json' }));
-    await screen.findByText('This is not a Rentreturn backup file.');
-    expect(loadProperties().properties).toHaveLength(1);
-    await user.upload(input, new File([serialiseBackup([property('b', financed)])], 'y.json', { type: 'application/json' }));
-    await user.click(await screen.findByRole('button', { name: 'Merge' }));
-    expect(loadProperties().properties.map(item => item.id)).toEqual(['a', 'b']);
-  });
-
-  it('switches language and theme', async () => {
-    const user = userEvent.setup();
-    open();
-    await user.click(screen.getByRole('button', { name: 'Settings' }));
-    await user.click(screen.getByRole('button', { name: 'Eesti' }));
-    expect(screen.getByRole('dialog', { name: 'Seaded' })).toBeTruthy();
+    render(<App />);
+    expect(screen.getByLabelText('Ostuhind')).toBeTruthy();
     expect(document.documentElement.lang).toBe('et');
-    await user.click(screen.getByRole('button', { name: 'Tume' }));
-    expect(document.documentElement.classList.contains('dark')).toBe(true);
-    await user.click(screen.getByRole('button', { name: 'Valmis' }));
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Kalkulaator');
   });
 });
